@@ -9,12 +9,12 @@ const vertices = [
 ];
 
 const triangles = [
-  { v: [0, 3, 2], face: 0 }, { v: [0, 2, 1], face: 0 },
-  { v: [4, 5, 6], face: 1 }, { v: [4, 6, 7], face: 1 },
-  { v: [0, 1, 5], face: 2 }, { v: [0, 5, 4], face: 2 },
-  { v: [3, 7, 6], face: 3 }, { v: [3, 6, 2], face: 3 },
-  { v: [0, 4, 7], face: 4 }, { v: [0, 7, 3], face: 4 },
-  { v: [1, 2, 6], face: 5 }, { v: [1, 6, 5], face: 5 },
+  { v: [0, 3, 2] }, { v: [0, 2, 1] },
+  { v: [4, 5, 6] }, { v: [4, 6, 7] },
+  { v: [0, 1, 5] }, { v: [0, 5, 4] },
+  { v: [3, 7, 6] }, { v: [3, 6, 2] },
+  { v: [0, 4, 7] }, { v: [0, 7, 3] },
+  { v: [1, 2, 6] }, { v: [1, 6, 5] },
 ];
 
 let rotX = -20, rotY = 30, rotZ = 0;
@@ -217,24 +217,14 @@ function render() {
     
     if (!faceN) continue;
 
-    let intensities = [0, 0, 0];
-    if (shadingMode === 'flat') {
-      const inten = lambert(faceN, lightDir, ambient, strength);
-      intensities = [inten, inten, inten];
-      
-      if (!firstFaceInfo) {
-        const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
-        firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
-      }
-    } else {
-      const inten = lambert(faceN, lightDir, ambient, strength);
-      intensities = [inten, inten, inten];
-      
-      if (!firstFaceInfo) {
-        const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
-        firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
-      }
+    const inten = lambert(faceN, lightDir, ambient, strength);
+    
+    if (!firstFaceInfo) {
+      const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
+      firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
     }
+
+    const intensities = [inten, inten, inten];
 
     const projected = camVerts.map((p, k) => {
       const pt = projectPoint(p);
@@ -258,14 +248,12 @@ function render() {
 
       const fan = triangulateFan(clippedProj);
       for (const t of fan) {
-        const isFlat = shadingMode === 'flat';
-        rasterTriangle(t[0], t[1], t[2], baseColor, isFlat, isFlat ? intensities[0] : 0);
+        rasterTriangle(t[0], t[1], t[2], baseColor, shadingMode === 'flat', inten);
       }
       continue;
     }
 
-    const isFlat = shadingMode === 'flat';
-    rasterTriangle(projected[0], projected[1], projected[2], baseColor, isFlat, isFlat ? intensities[0] : 0);
+    rasterTriangle(projected[0], projected[1], projected[2], baseColor, shadingMode === 'flat', inten);
   }
 
   ctx.putImageData(imageData, 0, 0);
@@ -282,9 +270,6 @@ function render() {
 function bindUI() {
   document.querySelectorAll('input[name="shading"]').forEach(el => {
     el.addEventListener('change', e => { shadingMode = e.target.value; render(); });
-  });
-  document.querySelectorAll('input[name="normals"]').forEach(el => {
-    el.addEventListener('change', e => { render(); });
   });
   document.querySelectorAll('input[name="proj"]').forEach(el => {
     el.addEventListener('change', e => { perspective = e.target.value === 'persp'; render(); });
@@ -316,7 +301,6 @@ function bindUI() {
     document.getElementById('rotZ').value = rotZ;
     
     document.querySelector('input[name="shading"][value="flat"]').checked = true;
-    document.querySelector('input[name="normals"][value="hard"]').checked = true;
     document.querySelector('input[name="proj"][value="persp"]').checked = true;
     
     render();
