@@ -8,6 +8,9 @@ const vertices = [
   [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
 ];
 
+// Нормали, направленные от центра к вершинам (для сглаживания)
+const vertexNormals = vertices.map(v => normalize(v));
+
 const triangles = [
   { v: [0, 3, 2] }, { v: [0, 2, 1] },
   { v: [4, 5, 6] }, { v: [4, 6, 7] },
@@ -36,8 +39,9 @@ function cross(a, b) {
   return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
 }
 function normalize(v) {
+  if (Array.isArray(v)) v = { x: v[0], y: v[1], z: v[2] };
   const d = Math.hypot(v.x, v.y, v.z);
-  return d < 1e-12 ? null : { x: v.x / d, y: v.y / d, z: v.z / d };
+  return d < 1e-12 ? { x: 0, y: 0, z: 1 } : { x: v.x / d, y: v.y / d, z: v.z / d };
 }
 function faceNormal(a, b, c) {
   return normalize(cross(sub(b, a), sub(c, a)));
@@ -47,7 +51,6 @@ function lambert(n, l, amb, str) {
   if (!n) return amb;
   const nn = normalize(n);
   const ll = normalize(l);
-  if (!nn || !ll) return amb;
   return Math.max(0, Math.min(1, amb + str * Math.max(0, dot(nn, ll))));
 }
 
@@ -150,7 +153,7 @@ function intensityAt(w, a, b, c) {
     return w.wa * a.intensity + w.wb * b.intensity + w.wc * c.intensity;
   }
   const den = w.wa / a.z + w.wb / b.z + w.wc / c.z;
-  if (den <= 0) return null;
+  if (den <= 0) return 0;
   return (w.wa * a.intensity / a.z + w.wb * b.intensity / b.z + w.wc * c.intensity / c.z) / den;
 }
 
@@ -192,19 +195,6 @@ function rasterTriangle(a, b, c, baseColor, isFlat, flatIntensity) {
   }
 }
 
-function getAveragedNormals() {
-  const sums = vertices.map(() => ({ x: 0, y: 0, z: 0 }));
-  for (const tri of triangles) {
-    const ia = tri.v[0], ib = tri.v[1], ic = tri.v[2];
-    const a = vertices[ia], b = vertices[ib], c = vertices[ic];
-    const n = cross(sub(b, a), sub(c, a));
-    for (const id of [ia, ib, ic]) {
-      sums[id].x += n.x; sums[id].y += n.y; sums[id].z += n.z;
-    }
-  }
-  return sums.map(v => normalize(v));
-}
-
 function render() {
   pixels.fill(0);
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
@@ -213,7 +203,6 @@ function render() {
   const model = getModelMatrix();
   const view = translateMat(0, 0, dist);
   const baseColor = [150, 150, 150];
-  const globalNormals = getAveragedNormals();
 
   let firstFaceInfo = null;
 
@@ -246,11 +235,19 @@ function render() {
       for (let k = 0; k < 3; k++) {
         let n;
         if (normalMode === 'smooth') {
-          n = globalNormals[tri.v[k]];
+          // Нормаль от центра к вершине (в мировых координатах)
+          const vIdx = tri.v[k];
+          const worldN = vertexNormals[vIdx];
+          // Применяем только поворот модели (без переноса)
+          const rotatedN = [
+            model[0]*worldN.x + model[1]*worldN.y + model[2]*worldN.z,
+            model[4]*worldN.x + model[5]*worldN.y + model[6]*worldN.z,
+            model[8]*worldN.x + model[9]*worldN.y + model[10]*worldN.z
+          ];
+          n = normalize({ x: rotatedN[0], y: rotatedN[1], z: rotatedN[2] });
         } else {
           n = faceN;
         }
-        if (!n) { intensities[k] = ambient; continue; }
         intensities[k] = lambert(n, lightDir, ambient, strength);
       }
       
