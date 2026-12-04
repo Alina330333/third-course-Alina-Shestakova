@@ -3,25 +3,28 @@ const ctx = canvas.getContext('2d');
 const W = canvas.width;
 const H = canvas.height;
 
-const vertices = [
-  [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
-  [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1],
+// Икосфера: 12 вершин, 20 граней. Хорошая модель для сглаживания.
+const phi = (1 + Math.sqrt(5)) / 2;
+const rawVerts = [
+  [-1,  phi, 0], [ 1,  phi, 0], [-1, -phi, 0], [ 1, -phi, 0],
+  [ 0, -1,  phi], [ 0,  1,  phi], [ 0, -1, -phi], [ 0,  1, -phi],
+  [ phi, 0, -1], [ phi, 0,  1], [-phi, 0, -1], [-phi, 0,  1],
 ];
 
-// Нормали, направленные от центра к вершинам (для сглаживания)
-const vertexNormals = vertices.map(v => normalize(v));
+const vertices = rawVerts.map(v => {
+  const len = Math.hypot(v[0], v[1], v[2]);
+  return [v[0]/len, v[1]/len, v[2]/len];
+});
 
 const triangles = [
-  { v: [0, 3, 2] }, { v: [0, 2, 1] },
-  { v: [4, 5, 6] }, { v: [4, 6, 7] },
-  { v: [0, 1, 5] }, { v: [0, 5, 4] },
-  { v: [3, 7, 6] }, { v: [3, 6, 2] },
-  { v: [0, 4, 7] }, { v: [0, 7, 3] },
-  { v: [1, 2, 6] }, { v: [1, 6, 5] },
+  { v: [0, 11, 5] }, { v: [0, 5, 1] }, { v: [0, 1, 7] }, { v: [0, 7, 10] }, { v: [0, 10, 11] },
+  { v: [1, 5, 9] }, { v: [5, 11, 4] }, { v: [11, 10, 2] }, { v: [10, 7, 6] }, { v: [7, 1, 8] },
+  { v: [3, 9, 4] }, { v: [3, 4, 2] }, { v: [3, 2, 6] }, { v: [3, 6, 8] }, { v: [3, 8, 9] },
+  { v: [4, 9, 5] }, { v: [2, 4, 11] }, { v: [6, 2, 10] }, { v: [8, 6, 7] }, { v: [9, 8, 1] },
 ];
 
 let rotX = -20, rotY = 30, rotZ = 0;
-let dist = 6;
+let dist = 4;
 let perspective = true;
 let shadingMode = 'flat';
 let normalMode = 'hard';
@@ -39,12 +42,8 @@ function cross(a, b) {
   return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
 }
 function normalize(v) {
-  if (Array.isArray(v)) v = { x: v[0], y: v[1], z: v[2] };
   const d = Math.hypot(v.x, v.y, v.z);
   return d < 1e-12 ? { x: 0, y: 0, z: 1 } : { x: v.x / d, y: v.y / d, z: v.z / d };
-}
-function faceNormal(a, b, c) {
-  return normalize(cross(sub(b, a), sub(c, a)));
 }
 
 function lambert(n, l, amb, str) {
@@ -90,52 +89,16 @@ function getModelMatrix() {
 const near = 0.1;
 
 function projectPoint(p) {
-  let sx, sy;
   if (perspective) {
     if (p[2] <= near) return null;
     const f = 400;
-    sx = W / 2 + (f * p[0]) / p[2];
-    sy = H / 2 - (f * p[1]) / p[2];
+    return { x: W / 2 + (f * p[0]) / p[2], y: H / 2 - (f * p[1]) / p[2], z: p[2] };
   } else {
-    sx = W / 2 + p[0] * 200;
-    sy = H / 2 - p[1] * 200;
+    return { x: W / 2 + p[0] * 200, y: H / 2 - p[1] * 200, z: p[2] };
   }
-  return { x: sx, y: sy, z: p[2] };
 }
 
-function cutNear(a, b) {
-  const t = (near - a.z) / (b.z - a.z);
-  return {
-    x: a.x + t * (b.x - a.x),
-    y: a.y + t * (b.y - a.y),
-    z: near,
-    intensity: a.intensity + t * (b.intensity - a.intensity)
-  };
-}
-
-function clipPolygonNear(poly) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    const inA = a.z >= near;
-    const inB = b.z >= near;
-    if (inA && inB) out.push(b);
-    else if (inA && !inB) out.push(cutNear(a, b));
-    else if (!inA && inB) out.push(cutNear(a, b), b);
-  }
-  return out;
-}
-
-function triangulateFan(poly) {
-  const tris = [];
-  for (let i = 1; i + 1 < poly.length; i++) tris.push([poly[0], poly[i], poly[i + 1]]);
-  return tris;
-}
-
-function edge(a, b, p) {
-  return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
-}
+function edge(a, b, p) { return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x); }
 function barycentric(a, b, c, p) {
   const area = edge(a, b, c);
   if (Math.abs(area) < 1e-12) return null;
@@ -149,9 +112,7 @@ function depthAt(w, a, b, c) {
 }
 
 function intensityAt(w, a, b, c) {
-  if (!perspective) {
-    return w.wa * a.intensity + w.wb * b.intensity + w.wc * c.intensity;
-  }
+  if (!perspective) return w.wa * a.intensity + w.wb * b.intensity + w.wc * c.intensity;
   const den = w.wa / a.z + w.wb / b.z + w.wc / c.z;
   if (den <= 0) return 0;
   return (w.wa * a.intensity / a.z + w.wb * b.intensity / b.z + w.wc * c.intensity / c.z) / den;
@@ -175,21 +136,12 @@ function rasterTriangle(a, b, c, baseColor, isFlat, flatIntensity) {
 
       const idx = y * W + x;
       if (z < depthBuffer[idx]) {
-        let brightness;
-        if (isFlat) {
-          brightness = flatIntensity;
-        } else {
-          brightness = intensityAt(w, a, b, c);
-          if (brightness === null) continue;
-        }
-        
+        let brightness = isFlat ? flatIntensity : intensityAt(w, a, b, c);
+        if (brightness === null) continue;
         depthBuffer[idx] = z;
         const col = shadeColor(baseColor, brightness);
         const off = idx * 4;
-        pixels[off] = col[0];
-        pixels[off + 1] = col[1];
-        pixels[off + 2] = col[2];
-        pixels[off + 3] = 255;
+        pixels[off] = col[0]; pixels[off + 1] = col[1]; pixels[off + 2] = col[2]; pixels[off + 3] = 255;
       }
     }
   }
@@ -207,17 +159,15 @@ function render() {
   let firstFaceInfo = null;
 
   for (const tri of triangles) {
-    const camVerts = tri.v.map(i => {
-      const wp = vertices[i];
-      const mp = transformPoint(model, wp);
-      return transformPoint(view, mp);
-    });
+    const camVerts = tri.v.map(i => transformPoint(view, transformPoint(model, vertices[i])));
 
-    const faceN = faceNormal(
-      { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] },
+    const faceN = normalize(cross(sub(
       { x: camVerts[1][0], y: camVerts[1][1], z: camVerts[1][2] },
-      { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
-    );
+      { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] }
+    ), sub(
+      { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] },
+      { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] }
+    )));
     
     if (!faceN) continue;
 
@@ -226,23 +176,19 @@ function render() {
     if (shadingMode === 'flat') {
       const inten = lambert(faceN, lightDir, ambient, strength);
       intensities = [inten, inten, inten];
-      
       if (!firstFaceInfo) {
-        const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
-        firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
+        firstFaceInfo = { n: faceN, dot: Math.max(0, dot(faceN, normalize(lightDir))), inten, color: shadeColor(baseColor, inten) };
       }
     } else {
       for (let k = 0; k < 3; k++) {
         let n;
         if (normalMode === 'smooth') {
-          // Нормаль от центра к вершине (в мировых координатах)
-          const vIdx = tri.v[k];
-          const worldN = vertexNormals[vIdx];
-          // Применяем только поворот модели (без переноса)
+          // У сферы нормаль вершины совпадает с самой вершиной (они нормализованы)
+          const worldN = vertices[tri.v[k]];
           const rotatedN = [
-            model[0]*worldN.x + model[1]*worldN.y + model[2]*worldN.z,
-            model[4]*worldN.x + model[5]*worldN.y + model[6]*worldN.z,
-            model[8]*worldN.x + model[9]*worldN.y + model[10]*worldN.z
+            model[0]*worldN[0] + model[1]*worldN[1] + model[2]*worldN[2],
+            model[4]*worldN[0] + model[5]*worldN[1] + model[6]*worldN[2],
+            model[8]*worldN[0] + model[9]*worldN[1] + model[10]*worldN[2]
           ];
           n = normalize({ x: rotatedN[0], y: rotatedN[1], z: rotatedN[2] });
         } else {
@@ -250,10 +196,8 @@ function render() {
         }
         intensities[k] = lambert(n, lightDir, ambient, strength);
       }
-      
       if (!firstFaceInfo && normalMode === 'hard') {
-        const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
-        firstFaceInfo = { n: faceN, dot: dotVal, inten: intensities[0], color: shadeColor(baseColor, intensities[0]) };
+        firstFaceInfo = { n: faceN, dot: Math.max(0, dot(faceN, normalize(lightDir))), inten: intensities[0], color: shadeColor(baseColor, intensities[0]) };
       }
     }
 
@@ -263,30 +207,9 @@ function render() {
       return pt;
     });
 
-    if (projected.some(p => p === null)) {
-      const camPoly = camVerts.map((p, k) => ({
-        x: p[0], y: p[1], z: p[2], intensity: intensities[k]
-      }));
-      const clipped = clipPolygonNear(camPoly);
-      if (clipped.length < 3) continue;
-      
-      const clippedProj = clipped.map(p => {
-        const pt = projectPoint([p.x, p.y, p.z]);
-        if (pt) pt.intensity = p.intensity;
-        return pt;
-      });
-      if (clippedProj.some(p => p === null)) continue;
+    if (projected.some(p => p === null)) continue;
 
-      const fan = triangulateFan(clippedProj);
-      for (const t of fan) {
-        const isFlat = shadingMode === 'flat';
-        rasterTriangle(t[0], t[1], t[2], baseColor, isFlat, isFlat ? intensities[0] : 0);
-      }
-      continue;
-    }
-
-    const isFlat = shadingMode === 'flat';
-    rasterTriangle(projected[0], projected[1], projected[2], baseColor, isFlat, isFlat ? intensities[0] : 0);
+    rasterTriangle(projected[0], projected[1], projected[2], baseColor, shadingMode === 'flat', intensities[0]);
   }
 
   ctx.putImageData(imageData, 0, 0);
@@ -322,7 +245,7 @@ function bindUI() {
   bind('rotZ', v => rotZ = v);
 
   document.getElementById('reset').addEventListener('click', () => {
-    rotX = -20; rotY = 30; rotZ = 0; dist = 6;
+    rotX = -20; rotY = 30; rotZ = 0; dist = 4;
     ambient = 0.2; strength = 0.8;
     lightDir = { x: 0.5, y: 0.5, z: -1 };
     shadingMode = 'flat'; normalMode = 'hard'; perspective = true;
