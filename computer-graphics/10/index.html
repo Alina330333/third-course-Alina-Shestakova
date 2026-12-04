@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>ЛР10. Освещение: Flat и Gouraud</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>ЛР10. Освещение (Flat / Gouraud)</h1>
+
+  <div class="layout">
+    <div class="controls">
+      <fieldset>
+        <legend>Режим закраски</legend>
+        <label><input type="radio" name="shading" value="flat" checked> Flat Shading</label>
+        <label><input type="radio" name="shading" value="gouraud"> Gouraud Shading</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Нормали</legend>
+        <label><input type="radio" name="normals" value="hard" checked> Жёсткие грани</label>
+        <label><input type="radio" name="normals" value="smooth"> Сглаженные вершины</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Проекция</legend>
+        <label><input type="radio" name="proj" value="persp" checked> Перспективная</label>
+        <label><input type="radio" name="proj" value="ortho"> Ортографическая</label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Свет</legend>
+        <label>Ambient <input type="range" id="ambient" min="0" max="1" step="0.05" value="0.2"></label>
+        <label>Strength <input type="range" id="strength" min="0" max="1" step="0.05" value="0.8"></label>
+        <label>Свет X <input type="range" id="lx" min="-1" max="1" step="0.1" value="0.5"></label>
+        <label>Свет Y <input type="range" id="ly" min="-1" max="1" step="0.1" value="0.5"></label>
+        <label>Свет Z <input type="range" id="lz" min="-1" max="1" step="0.1" value="-1"></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Вращение</legend>
+        <label>X <input type="range" id="rotX" min="-180" max="180" value="-20"></label>
+        <label>Y <input type="range" id="rotY" min="-180" max="180" value="30"></label>
+        <label>Z <input type="range" id="rotZ" min="-180" max="180" value="0"></label>
+      </fieldset>
+
+      <button id="reset">Сброс</button>
+
+      <div class="info">
+        <p>Нормаль грани: <span id="normal-info">—</span></p>
+        <p>N·L: <span id="dot-info">—</span></p>
+        <p>Интенсивность: <span id="intensity-info">—</span></p>
+        <p>RGB: <span id="rgb-info">—</span></p>
+      </div>
+    </div>
+
+    <canvas id="canvas" width="640" height="480"></canvas>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
