@@ -21,7 +21,6 @@ let rotX = -20, rotY = 30, rotZ = 0;
 let dist = 6;
 let perspective = true;
 let shadingMode = 'flat';
-let normalMode = 'hard';
 let ambient = 0.2;
 let strength = 0.8;
 let lightDir = { x: 0.5, y: 0.5, z: -1 };
@@ -44,7 +43,9 @@ function faceNormal(a, b, c) {
 }
 
 function lambert(n, l, amb, str) {
-  const nn = normalize(n), ll = normalize(l);
+  if (!n) return amb;
+  const nn = normalize(n);
+  const ll = normalize(l);
   if (!nn || !ll) return amb;
   return Math.max(0, Math.min(1, amb + str * Math.max(0, dot(nn, ll))));
 }
@@ -190,19 +191,6 @@ function rasterTriangle(a, b, c, baseColor, isFlat, flatIntensity) {
   }
 }
 
-function getAveragedNormals() {
-  const sums = vertices.map(() => ({ x: 0, y: 0, z: 0 }));
-  for (const tri of triangles) {
-    const [ia, ib, ic] = tri.v;
-    const a = vertices[ia], b = vertices[ib], c = vertices[ic];
-    const n = cross(sub(b, a), sub(c, a));
-    for (const id of [ia, ib, ic]) {
-      sums[id].x += n.x; sums[id].y += n.y; sums[id].z += n.z;
-    }
-  }
-  return sums.map(normalize);
-}
-
 function render() {
   pixels.fill(0);
   for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
@@ -210,7 +198,6 @@ function render() {
 
   const model = getModelMatrix();
   const view = translateMat(0, 0, dist);
-  const globalNormals = getAveragedNormals();
   const baseColor = [150, 150, 150];
 
   let firstFaceInfo = null;
@@ -222,17 +209,16 @@ function render() {
       return transformPoint(view, mp);
     });
 
-    let intensities = [0, 0, 0];
-    let faceN = null;
+    const faceN = faceNormal(
+      { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] },
+      { x: camVerts[1][0], y: camVerts[1][1], z: camVerts[1][2] },
+      { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
+    );
+    
+    if (!faceN) continue;
 
+    let intensities = [0, 0, 0];
     if (shadingMode === 'flat') {
-      faceN = faceNormal(
-        { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] },
-        { x: camVerts[1][0], y: camVerts[1][1], z: camVerts[1][2] },
-        { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
-      );
-      if (!faceN) continue;
-      
       const inten = lambert(faceN, lightDir, ambient, strength);
       intensities = [inten, inten, inten];
       
@@ -241,30 +227,12 @@ function render() {
         firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
       }
     } else {
-      for (let k = 0; k < 3; k++) {
-        let n;
-        if (normalMode === 'smooth') {
-          n = globalNormals[tri.v[k]];
-        } else {
-          n = faceNormal(
-            { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] },
-            { x: camVerts[1][0], y: camVerts[1][1], z: camVerts[1][2] },
-            { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
-          );
-        }
-        if (!n) { intensities[k] = ambient; continue; }
-        intensities[k] = lambert(n, lightDir, ambient, strength);
-      }
-      if (!firstFaceInfo && normalMode === 'hard') {
-        faceN = faceNormal(
-          { x: camVerts[0][0], y: camVerts[0][1], z: camVerts[0][2] },
-          { x: camVerts[1][0], y: camVerts[1][1], z: camVerts[1][2] },
-          { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
-        );
-        if (faceN) {
-          const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
-          firstFaceInfo = { n: faceN, dot: dotVal, inten: intensities[0], color: shadeColor(baseColor, intensities[0]) };
-        }
+      const inten = lambert(faceN, lightDir, ambient, strength);
+      intensities = [inten, inten, inten];
+      
+      if (!firstFaceInfo) {
+        const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
+        firstFaceInfo = { n: faceN, dot: dotVal, inten, color: shadeColor(baseColor, inten) };
       }
     }
 
@@ -316,7 +284,7 @@ function bindUI() {
     el.addEventListener('change', e => { shadingMode = e.target.value; render(); });
   });
   document.querySelectorAll('input[name="normals"]').forEach(el => {
-    el.addEventListener('change', e => { normalMode = e.target.value; render(); });
+    el.addEventListener('change', e => { render(); });
   });
   document.querySelectorAll('input[name="proj"]').forEach(el => {
     el.addEventListener('change', e => { perspective = e.target.value === 'persp'; render(); });
@@ -336,7 +304,7 @@ function bindUI() {
     rotX = -20; rotY = 30; rotZ = 0; dist = 6;
     ambient = 0.2; strength = 0.8;
     lightDir = { x: 0.5, y: 0.5, z: -1 };
-    shadingMode = 'flat'; normalMode = 'hard'; perspective = true;
+    shadingMode = 'flat'; perspective = true;
     
     document.getElementById('ambient').value = ambient;
     document.getElementById('strength').value = strength;
