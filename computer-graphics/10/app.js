@@ -233,8 +233,6 @@ function render() {
       );
       if (!faceN) continue;
       
-      if (faceN.z > 0) faceN = { x: -faceN.x, y: -faceN.y, z: -faceN.z };
-      
       const inten = lambert(faceN, lightDir, ambient, strength);
       intensities = [inten, inten, inten];
       
@@ -255,7 +253,6 @@ function render() {
           );
         }
         if (!n) { intensities[k] = ambient; continue; }
-        if (n.z > 0) n = { x: -n.x, y: -n.y, z: -n.z };
         intensities[k] = lambert(n, lightDir, ambient, strength);
       }
       if (!firstFaceInfo && normalMode === 'hard') {
@@ -265,7 +262,6 @@ function render() {
           { x: camVerts[2][0], y: camVerts[2][1], z: camVerts[2][2] }
         );
         if (faceN) {
-          if (faceN.z > 0) faceN = { x: -faceN.x, y: -faceN.y, z: -faceN.z };
           const dotVal = Math.max(0, dot(faceN, normalize(lightDir)));
           firstFaceInfo = { n: faceN, dot: dotVal, inten: intensities[0], color: shadeColor(baseColor, intensities[0]) };
         }
